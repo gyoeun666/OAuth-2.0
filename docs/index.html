@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OAuth PKCE 흐름</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* VOICE work: a technical explainer for study and for showing colleagues
+   IDEA an engineer's packet trace / sequence diagram on a control-room panel
+   PICTURE the live sequence diagram, lanes per party, each hop clickable, current hop travelling
+   COLOUR steel panel ground, white cards, black ink, alarm red only for the attacker
+   TYPE Inter Tight + Inter, Noto Sans KR for Hangul, system mono for HTTP
+   LAYOUT laptop: diagram 58% left, step detail right; phone: title, diagram, detail */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--card:light-dark(#ffffff,#1f2428);--ink:light-dark(#0b0d0f,#e9edf0);--mute:light-dark(#5a6670,#9aa6b0);--line:light-dark(#b9c2c9,#3a4249);--tint:light-dark(#eef1f3,#2a3035);--red:light-dark(#c8180f,#ff5a4d);--redbg:light-dark(#fde8e6,#3a1d1b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Inter,"Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,48px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Inter Tight","Noto Sans KR",sans-serif;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,46px)}
+h2{font-size:clamp(22px,2.6vw,28px)}
+.head{display:flex;flex-wrap:wrap;gap:20px 32px;align-items:end;justify-content:space-between;margin-bottom:24px}
+.lead{margin:10px 0 0;max-width:60ch;color:var(--mute)}
+.seg{display:flex;flex-wrap:wrap;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:4px}
+.seg button{font:600 15px Inter,"Noto Sans KR",sans-serif;color:var(--ink);background:none;border:0;border-radius:9px;padding:0 16px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.seg button.atk[aria-pressed=true]{background:var(--red);color:#fff}
+.seg button:focus-visible,.ctl button:focus-visible,.fig:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:20px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px}
+.ctl button{font:600 15px Inter,"Noto Sans KR",sans-serif;min-height:44px;min-width:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--tint);color:var(--ink);cursor:pointer}
+.ctl button:disabled{opacity:.4;cursor:default}
+.count{font-variant-numeric:tabular-nums;font-weight:600;margin-left:auto;white-space:nowrap}
+.fig{position:relative;border-radius:10px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%;display:block;font-family:Inter,"Noto Sans KR",sans-serif}
+.fig text{paint-order:stroke;stroke:var(--card);stroke-width:4px;stroke-linejoin:round;fill:var(--ink);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;color:var(--mute);margin-top:10px}
+.legend svg{vertical-align:middle;margin-right:6px}
+aside{position:sticky;top:16px}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--tint);color:var(--mute)}
+.tag.bad{background:var(--redbg);color:var(--red)}
+.st{display:flex;gap:10px;align-items:baseline;margin:12px 0 8px}
+.st b{font:700 32px "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.st h2{font-size:22px}
+.body p{margin:0 0 10px}
+.code{position:relative;margin-top:14px}
+pre{margin:0;background:var(--tint);border-radius:10px;padding:14px 14px 14px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;overflow-x:auto;white-space:pre}
+pre mark{background:none;color:inherit;font-weight:700;text-decoration:underline 2px var(--ink);text-underline-offset:3px}
+pre mark.bad{text-decoration-color:var(--red);color:var(--red)}
+.copy{position:absolute;top:6px;right:6px;font:600 13px Inter,"Noto Sans KR",sans-serif;min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.pk{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.pk h3{margin:0 0 8px;font-size:15px}
+.pk dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 12px;font-size:13px}
+.pk dt{color:var(--mute)}
+.pk dd{margin:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+.pk button{margin-top:10px;font:600 14px Inter,"Noto Sans KR",sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--card);cursor:pointer}
+.small{font-size:13px;color:var(--mute);margin:8px 0 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:12px 14px;border-bottom:1px solid var(--line)}
+thead th{font-size:13px;color:var(--mute);font-weight:600}
+tbody th{font-weight:600;width:22%}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em;overflow-wrap:anywhere}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:24px;align-items:start}
+.cmp p{margin:10px 0 0;color:var(--mute)}
+@media(max-width:900px){.grid,.cmp{grid-template-columns:minmax(0,1fr)}aside{position:static}}
+@media(max-width:600px){.card{padding:14px}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack th,.stack td{border:0;padding:3px 0;width:auto}.stack td::before{content:attr(data-l);display:block;font-size:13px;color:var(--mute)}}
+@media(prefers-reduced-motion:reduce){.dot{display:none}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+  <div class="wrap head">
+    <div>
+      <h1>OAuth 2.0 인가 코드 흐름, 한 단계씩</h1>
+      <p class="lead">요청 하나하나를 눌러 보며 기본 방식과 PKCE가 어디서 갈리는지, PKCE가 코드 탈취를 어떻게 막는지 따라가 보세요.</p>
+    </div>
+    <div class="seg" role="group" aria-label="흐름 선택">
+      <button type="button" id="m-basic" data-m="basic">기본 (client_secret)</button>
+      <button type="button" id="m-pkce" data-m="pkce">PKCE</button>
+      <button type="button" id="m-attack" data-m="attack" class="atk">코드 탈취 시나리오</button>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap grid">
+    <section class="card" aria-label="시퀀스 다이어그램">
+      <div class="ctl">
+        <button type="button" id="prev" aria-label="이전 단계">←</button>
+        <button type="button" id="play">자동 재생</button>
+        <button type="button" id="next" aria-label="다음 단계">→</button>
+        <span class="count" id="count" aria-live="polite"></span>
+      </div>
+      <div class="fig" id="fig" tabindex="0" aria-label="단계를 누르면 자세히 볼 수 있습니다. 좌우 화살표 키로도 이동합니다."></div>
+      <div class="legend">
+        <span><svg width="34" height="8" aria-hidden="true"><line x1="0" y1="4" x2="34" y2="4" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4"/></svg>프런트 채널: 브라우저 주소창을 거침</span>
+        <span><svg width="34" height="8" aria-hidden="true"><line x1="0" y1="4" x2="34" y2="4" stroke="currentColor" stroke-width="2"/></svg>백 채널: 서버끼리 직접 통신</span>
+      </div>
+    </section>
+
+    <aside class="card" aria-live="polite">
+      <span class="tag" id="chan"></span>
+      <div class="st"><b id="snum"></b><h2 id="stitle"></h2></div>
+      <div class="body" id="sbody"></div>
+      <div class="code">
+        <pre id="scode"></pre>
+        <button type="button" class="copy" id="copy">복사</button>
+      </div>
+      <div class="pk" id="pk">
+        <h3>이번 로그인의 PKCE 값</h3>
+        <dl>
+          <dt>code_verifier</dt><dd id="pv"></dd>
+          <dt>code_challenge</dt><dd id="pc"></dd>
+        </dl>
+        <button type="button" id="gen">새 값 만들기</button>
+        <p class="small" id="pnote">처음 값은 RFC 7636 부록 B의 예시입니다. 버튼을 누르면 이 브라우저에서 직접 만들고 SHA-256으로 계산합니다.</p>
+      </div>
+      <p class="small">호스트, client_id, 코드와 토큰은 설명용 예시 값입니다.</p>
+    </aside>
+  </div>
+</main>
+
+<section class="band" style="padding-top:0">
+  <div class="wrap card cmp">
+    <div>
+      <h2>PKCE는 토큰 교환 때 “요청한 그 앱”임을 증명합니다</h2>
+      <p>RFC 9700(OAuth 보안 BCP)과 OAuth 2.1 초안은 공개 클라이언트뿐 아니라 서버 앱에도 PKCE를 권장합니다. 메서드는 <code>plain</code>이 아니라 <code>S256</code>을 씁니다.</p>
+    </div>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>항목</th><th>기본 (client_secret)</th><th>PKCE</th></tr></thead>
+        <tbody>
+          <tr><th>맞는 클라이언트</th><td data-l="기본">비밀을 숨길 수 있는 서버 웹 앱</td><td data-l="PKCE">SPA, 모바일, 데스크톱 앱. 서버 앱도 함께 쓰기를 권장</td></tr>
+          <tr><th>/authorize에 더하는 값</th><td data-l="기본">없음</td><td data-l="PKCE"><code>code_challenge</code>, <code>code_challenge_method=S256</code></td></tr>
+          <tr><th>/token에서의 증명</th><td data-l="기본">오래 쓰는 <code>client_secret</code></td><td data-l="PKCE">로그인 한 번에만 쓰는 <code>code_verifier</code></td></tr>
+          <tr><th>코드를 도둑맞으면</th><td data-l="기본">secret이 없는 공개 클라이언트라면 그대로 토큰 발급</td><td data-l="PKCE">verifier가 없으니 <code>invalid_grant</code>로 거절</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+{
+const RFC={v:'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk',c:'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM'};
+const pk={v:RFC.v,c:RFC.c};
+const ST='af0ifjsldkj', CODE='SplxlOBeZQQYbYS6WxSbIA', AT='eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ…';
+const RU='https%3A%2F%2Fapp.example.com%2Fcallback';
+const LANES={web:[['B','브라우저'],['C','클라이언트'],['A','인가 서버'],['R','API']],atk:[['C','정상 앱'],['B','브라우저'],['A','인가 서버'],['X','악성 앱']]};
+
+const flow=p=>[
+ {f:'B',t:'C',fr:1,l:'로그인 클릭',h:'사용자가 로그인을 누릅니다',b:['클라이언트에는 아직 아무 권한이 없습니다. 사용자를 인가 서버로 보내 허락을 받아야 합니다.'],
+  x:()=>`GET /login HTTP/1.1\nHost: app.example.com`},
+ {f:'C',t:'C',l:p?'state · verifier 생성':'state 생성',h:p?'state와 PKCE 값을 만듭니다':'state를 만듭니다',
+  b:p?['CSRF를 막는 state와 함께, 이번 로그인에만 쓸 무작위 code_verifier(43~128자)를 만듭니다.','verifier를 SHA-256으로 해시해 Base64URL로 인코딩한 값이 code_challenge입니다. verifier는 클라이언트 세션에만 두고 아직 아무에게도 보내지 않습니다.']:['CSRF를 막기 위해 추측할 수 없는 state 값을 만들어 세션에 저장합니다. 돌아온 응답의 state가 같을 때만 받아들입니다.'],
+  x:()=>p?`state          = ${ST}\n«code_verifier  = ${pk.v}»\n«code_challenge = BASE64URL(SHA256(code_verifier))»\n«               = ${pk.c}»`:`state = ${ST}   // 세션에 저장`},
+ {f:'C',t:'B',fr:1,l:'302 → /authorize',h:'브라우저를 인가 서버로 보냅니다',
+  b:['이 URL은 주소창과 방문 기록, 서버 로그에 남습니다. 그래서 비밀 값을 담으면 안 됩니다.'].concat(p?['그래서 verifier가 아니라 그 해시인 challenge만 실어 보냅니다. 해시로는 verifier를 되돌릴 수 없습니다.']:[]),
+  x:()=>`HTTP/1.1 302 Found\nLocation: https://auth.example.com/authorize\n  ?response_type=code\n  &client_id=demo-app\n  &redirect_uri=${RU}\n  &scope=openid%20profile\n  &state=${ST}`+(p?`\n«  &code_challenge=${pk.c}»\n«  &code_challenge_method=S256»`:'')},
+ {f:'B',t:'A',fr:1,l:'GET /authorize',h:'인가 서버가 요청을 확인합니다',
+  b:['client_id가 등록된 앱인지, redirect_uri가 등록된 값과 정확히 같은지 확인합니다. 와일드카드 매칭은 코드 유출 경로가 됩니다.'].concat(p?['code_challenge는 이번 인가 요청과 묶어 저장해 둡니다. 9단계에서 다시 씁니다.']:[]),
+  x:()=>`GET /authorize?response_type=code&client_id=demo-app\n    &redirect_uri=${RU}&scope=openid%20profile\n    &state=${ST}`+(p?`\n«    &code_challenge=${pk.c.slice(0,12)}…&code_challenge_method=S256»`:'')+`\nHost: auth.example.com`},
+ {f:'A',t:'B',fr:1,l:'로그인 · 동의',h:'사용자는 인가 서버에 직접 로그인합니다',
+  b:['비밀번호는 인가 서버 화면에만 입력합니다. 클라이언트는 끝까지 비밀번호를 보지 못합니다.','동의 화면에는 클라이언트가 요청한 scope(여기서는 openid, profile)가 표시됩니다.'],
+  x:()=>`HTTP/1.1 200 OK\nContent-Type: text/html\n\n<h1>demo-app이 다음 권한을 요청합니다</h1>\n<ul><li>기본 프로필 보기</li></ul>\n<button>허용</button>`},
+ {f:'A',t:'B',fr:1,l:'302 → /callback?code',h:'일회용 인가 코드가 발급됩니다',
+  b:['동의하면 인가 서버는 짧게 살고 한 번만 쓸 수 있는 인가 코드를 redirect_uri로 돌려보냅니다. 권장 수명은 길어야 10분입니다.','이 코드도 주소창을 거치므로 노출될 수 있다고 가정해야 합니다.'],
+  x:()=>`HTTP/1.1 302 Found\nLocation: https://app.example.com/callback\n  ?code=${CODE}\n  &state=${ST}`},
+ {f:'B',t:'C',fr:1,l:'GET /callback',h:'클라이언트가 state를 확인합니다',
+  b:['돌아온 state가 2단계에서 저장한 값과 같은지 비교합니다. 다르면 위조된 응답으로 보고 중단합니다.','코드는 아직 토큰이 아닙니다. 다음 단계에서 교환해야 합니다.'],
+  x:()=>`GET /callback?code=${CODE}&state=${ST} HTTP/1.1\nHost: app.example.com`},
+ {f:'C',t:'A',l:'POST /token',h:'코드를 토큰으로 교환합니다',
+  b:p?['여기부터는 브라우저를 거치지 않습니다. 클라이언트는 코드와 함께, 2단계에서 숨겨 둔 code_verifier를 처음으로 보냅니다.','비밀을 숨길 수 없는 SPA나 모바일 앱도 이 값으로 “코드를 요청한 바로 그 앱”임을 증명합니다.']:['여기부터는 브라우저를 거치지 않습니다. 클라이언트는 코드와 함께 client_secret으로 자신을 증명합니다.','비밀을 안전하게 숨길 수 있는 서버 앱에서만 가능한 방식입니다.'],
+  x:()=>`POST /token HTTP/1.1\nHost: auth.example.com\n`+(p?'':`«Authorization: Basic ZGVtby1hcHA6czNjcjN0»\n`)+`Content-Type: application/x-www-form-urlencoded\n\ngrant_type=authorization_code\n&code=${CODE}\n&redirect_uri=${RU}`+(p?`\n&client_id=demo-app\n«&code_verifier=${pk.v}»`:'')},
+ {f:'A',t:'C',l:'200 access_token',h:p?'verifier를 검증하고 토큰을 줍니다':'secret을 확인하고 토큰을 줍니다',
+  b:p?['인가 서버는 BASE64URL(SHA256(code_verifier))를 계산해 4단계에서 저장한 code_challenge와 비교합니다. 같을 때만 토큰을 발급하고 코드는 폐기합니다.','코드를 훔친 쪽에는 verifier가 없으니 여기서 막힙니다. 코드 탈취 시나리오에서 확인해 보세요.']:['코드, redirect_uri, client_secret이 모두 맞으면 코드를 폐기하고 토큰을 발급합니다.','토큰 응답은 캐시되면 안 되므로 Cache-Control: no-store를 붙입니다.'],
+  x:()=>(p?`«SHA256(code_verifier) == code_challenge  ✓»\n\n`:'')+`HTTP/1.1 200 OK\nContent-Type: application/json\nCache-Control: no-store\n\n{\n  "access_token": "${AT}",\n  "token_type": "Bearer",\n  "expires_in": 3600,\n  "refresh_token": "8xLOxBtZp8",\n  "scope": "openid profile"\n}`},
+ {f:'C',t:'R',l:'GET /me · Bearer',h:'액세스 토큰으로 API를 부릅니다',
+  b:['토큰은 Authorization 헤더에 실어 보냅니다. URL 쿼리에 넣으면 로그에 남습니다.'],
+  x:()=>`GET /v1/me HTTP/1.1\nHost: api.example.com\n«Authorization: Bearer ${AT}»`},
+ {f:'R',t:'C',l:'200 JSON',h:'API가 토큰을 검증하고 응답합니다',
+  b:['API는 토큰의 서명, 만료 시각, 발급 대상(aud), scope를 확인합니다.','토큰이 만료되면 클라이언트는 refresh_token으로 사용자 개입 없이 새 토큰을 받습니다.'],
+  x:()=>`HTTP/1.1 200 OK\nContent-Type: application/json\n\n{\n  "sub": "248289761001",\n  "name": "홍길동"\n}`}
+];
+
+const attack=()=>[
+ {f:'C',t:'C',l:'verifier · challenge 생성',h:'정상 앱이 PKCE 값을 만듭니다',
+  b:['모바일 앱은 설치 파일을 뜯으면 안의 값이 드러나므로 client_secret을 숨길 수 없습니다. 이런 앱을 공개 클라이언트라고 합니다.','그래서 로그인 시도마다 새 code_verifier를 만들어 메모리에만 둡니다.'],
+  x:()=>`«code_verifier  = ${pk.v}»\n«code_challenge = ${pk.c}»`},
+ {f:'C',t:'B',fr:1,l:'/authorize 열기',h:'시스템 브라우저로 인가 요청을 엽니다',
+  b:['redirect_uri는 com.example.app:/callback 같은 커스텀 스킴입니다. 같은 스킴은 기기의 다른 앱도 등록할 수 있습니다.'],
+  x:()=>`GET https://auth.example.com/authorize\n  ?response_type=code&client_id=demo-app\n  &redirect_uri=com.example.app%3A%2Fcallback\n  &state=${ST}\n«  &code_challenge=${pk.c}»\n«  &code_challenge_method=S256»`},
+ {f:'B',t:'A',fr:1,l:'로그인 · 동의',h:'사용자는 평소처럼 로그인합니다',
+  b:['여기까지는 정상 흐름과 똑같습니다. 인가 서버는 code_challenge를 저장해 둡니다.'],
+  x:()=>`POST /login HTTP/1.1\nHost: auth.example.com\n\nusername=…&password=…   // 앱은 이 값을 보지 못함`},
+ {f:'A',t:'B',fr:1,l:'302 → app:/callback?code',h:'코드가 커스텀 스킴으로 돌아옵니다',
+  b:['브라우저는 이 주소를 운영체제에 넘기고, 운영체제가 이 스킴을 처리할 앱을 고릅니다.'],
+  x:()=>`HTTP/1.1 302 Found\nLocation: com.example.app:/callback\n  ?code=${CODE}\n  &state=${ST}`},
+ {f:'B',t:'X',fr:1,bad:1,l:'코드 가로챔',h:'악성 앱이 인가 코드를 가로챕니다',
+  b:['같은 커스텀 스킴을 등록한 악성 앱이 리다이렉트를 대신 받습니다. RFC 7636이 PKCE를 만든 이유가 바로 이 공격입니다.','이제 악성 앱 손에 유효한 인가 코드가 있습니다.'],
+  x:()=>`// 악성 앱이 받은 URL\n«com.example.app:/callback?code=${CODE}»`},
+ {f:'X',t:'A',bad:1,l:'POST /token (verifier 모름)',h:'훔친 코드로 토큰을 요청합니다',
+  b:['client_id는 공개 값이라 쉽게 알아낼 수 있습니다. 하지만 code_verifier는 정상 앱의 메모리에만 있어 알 수 없습니다.','악성 앱은 아무 값이나 넣어 볼 수밖에 없습니다.'],
+  x:()=>`POST /token HTTP/1.1\nHost: auth.example.com\nContent-Type: application/x-www-form-urlencoded\n\ngrant_type=authorization_code\n&code=${CODE}\n&redirect_uri=com.example.app%3A%2Fcallback\n&client_id=demo-app\n«!&code_verifier=guess-0000000000000000000000000000000000»`},
+ {f:'A',t:'X',bad:1,l:'400 invalid_grant',h:'PKCE 검증 실패로 거절됩니다',
+  b:['인가 서버가 SHA256(추측값)을 계산해 저장된 code_challenge와 비교하고, 다르므로 거절합니다.','PKCE가 없었다면 이 요청에 바로 액세스 토큰이 발급됐을 것입니다.'],
+  x:()=>`«!SHA256(code_verifier) != code_challenge  ✗»\n\nHTTP/1.1 400 Bad Request\nContent-Type: application/json\nCache-Control: no-store\n\n{\n  "error": "invalid_grant",\n  "error_description": "PKCE verification failed"\n}`}
+];
+
+const MODES={basic:{lanes:LANES.web,steps:flow(false)},pkce:{lanes:LANES.web,steps:flow(true)},attack:{lanes:LANES.atk,steps:attack()}};
+let mode='pkce', cur=0, timer=null;
+const $=id=>document.getElementById(id);
+const fig=$('fig');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>esc(s).replace(/«(!?)(.*?)»/g,(m,b,t)=>`<mark${b?' class="bad"':''}>${t}</mark>`);
+
+function draw(){
+  const M=MODES[mode], L=M.lanes, S=M.steps, n=L.length;
+  const W=fig.clientWidth, pad=6, lw=(W-2*pad)/n, top=54, rh=46;
+  const H=top+S.length*rh+10;
+  fig.style.height=H+'px';
+  const X=k=>pad+lw*(L.findIndex(l=>l[0]===k)+.5);
+  const bw=Math.min(lw-8,140);
+  let o=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L.map(l=>l[1]).join(', '))} 사이의 ${S.length}단계 시퀀스 다이어그램">`;
+  S.forEach((s,i)=>{const y=top+i*rh;o+=`<rect class="hit" data-i="${i}" x="0" y="${y}" width="${W}" height="${rh}" rx="8" fill="${i===cur?'var(--tint)':'transparent'}" style="cursor:pointer"/>`;});
+  L.forEach(([k,name])=>{const x=X(k),bad=k==='X';
+    o+=`<line x1="${x}" y1="40" x2="${x}" y2="${H-4}" stroke="${bad?'var(--red)':'var(--line)'}" stroke-width="1.5" stroke-dasharray="2 4" pointer-events="none"/>`;
+    o+=`<rect x="${x-bw/2}" y="4" width="${bw}" height="34" rx="8" fill="${bad?'var(--red)':'var(--ink)'}"/>`;
+    o+=`<text x="${x}" y="26" text-anchor="middle" style="fill:${bad?'#fff':'var(--card)'};stroke:none;font-weight:600">${esc(name)}</text>`;});
+  S.forEach((s,i)=>{
+    const y=top+i*rh+rh/2+8, x1=X(s.f), x2=X(s.t);
+    const col=s.bad?'var(--red)':'var(--ink)', op=i<=cur?1:.28, sw=i===cur?3:1.6, da=s.fr?'7 5':'none';
+    const lab=`${i+1}  ${s.l}`, tw=lab.length*7.4;
+    o+=`<g opacity="${op}" pointer-events="none">`;
+    if(x1===x2){
+      o+=`<path d="M${x1} ${y-10} h26 v14 h-22" fill="none" stroke="${col}" stroke-width="${sw}"/><polygon points="${x1+2},${y+4} ${x1+11},${y-1} ${x1+11},${y+9}" fill="${col}"/>`;
+      const right=x1+34+tw<W-pad;
+      o+=`<text x="${right?x1+34:x1-10}" y="${y-1}" text-anchor="${right?'start':'end'}" font-weight="${i===cur?700:500}">${esc(lab)}</text>`;
+    }else{
+      const d=x2>x1?1:-1, xe=x2-d*2;
+      o+=`<line x1="${x1}" y1="${y}" x2="${xe-d*8}" y2="${y}" stroke="${col}" stroke-width="${sw}" stroke-dasharray="${da}"/><polygon points="${xe},${y} ${xe-d*11},${y-6} ${xe-d*11},${y+6}" fill="${col}"/>`;
+      let cx=(x1+x2)/2; cx=Math.max(pad+tw/2,Math.min(W-pad-tw/2,cx));
+      o+=`<text x="${cx}" y="${y-9}" text-anchor="middle" font-weight="${i===cur?700:500}" ${s.bad?'style="fill:var(--red)"':''}>${esc(lab)}</text>`;
+      if(i===cur)o+=`<circle class="dot" r="5" fill="${col}"><animateMotion dur="1.3s" repeatCount="indefinite" path="M${x1} ${y} L${xe-d*10} ${y}"/></circle>`;
+    }
+    o+=`</g>`;
+  });
+  fig.innerHTML=o+'</svg>';
+}
+
+function show(){
+  const S=MODES[mode].steps, s=S[cur];
+  $('snum').textContent=cur+1;
+  $('stitle').textContent=s.h;
+  $('sbody').innerHTML=s.b.map(p=>`<p>${esc(p)}</p>`).join('');
+  $('scode').innerHTML=fmt(s.x());
+  const c=$('chan');
+  c.textContent=s.bad?'공격자 단계':s.f===s.t?'클라이언트 내부 처리':s.fr?'프런트 채널 · 브라우저를 거침':'백 채널 · 서버 간 직접';
+  c.className='tag'+(s.bad?' bad':'');
+  $('count').textContent=`${cur+1} / ${S.length}`;
+  $('prev').disabled=cur===0; $('next').disabled=cur===S.length-1;
+  $('pk').hidden=mode==='basic';
+  $('pv').textContent=pk.v; $('pc').textContent=pk.c;
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  draw();
+}
+function go(i){const n=MODES[mode].steps.length;cur=Math.max(0,Math.min(n-1,i));show();}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='자동 재생';}
+function setMode(m,push){if(!MODES[m])m='pkce';stop();mode=m;cur=0;if(push&&location.hash!=='#'+m)location.hash=m;show();}
+
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.m,true)));
+$('prev').addEventListener('click',()=>{stop();go(cur-1);});
+$('next').addEventListener('click',()=>{stop();go(cur+1);});
+$('play').addEventListener('click',()=>{
+  if(timer){stop();return;}
+  if(cur>=MODES[mode].steps.length-1)go(0);
+  $('play').textContent='멈춤';
+  timer=setInterval(()=>{if(cur>=MODES[mode].steps.length-1){stop();return;}go(cur+1);},2600);
+});
+fig.addEventListener('click',e=>{const r=e.target.closest('[data-i]');if(r){stop();go(+r.dataset.i);}});
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('input,textarea,select'))return;
+  if(e.key==='ArrowRight'){stop();go(cur+1);}else if(e.key==='ArrowLeft'){stop();go(cur-1);}
+});
+$('copy').addEventListener('click',async()=>{
+  const b=$('copy');
+  try{await navigator.clipboard.writeText($('scode').textContent);b.textContent='복사됨';}catch(err){b.textContent='복사 안 됨';}
+  setTimeout(()=>{b.textContent='복사';},1500);
+});
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+$('gen').addEventListener('click',async()=>{
+  try{
+    const v=b64u(crypto.getRandomValues(new Uint8Array(32)));
+    const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v));
+    pk.v=v; pk.c=b64u(h);
+    $('pnote').textContent='방금 이 브라우저에서 만든 값입니다. 다이어그램의 모든 요청에 반영됩니다.';
+  }catch(err){
+    $('pnote').textContent='이 브라우저에서는 SHA-256 계산을 쓸 수 없어 RFC 예시 값을 그대로 씁니다.';
+  }
+  show();
+});
+window.addEventListener('hashchange',()=>{const m=location.hash.slice(1);if(MODES[m]&&m!==mode)setMode(m,false);});
+const ro=new ResizeObserver(()=>draw());
+ro.observe(fig);
+setMode(MODES[location.hash.slice(1)]?location.hash.slice(1):'pkce',false);
+}
+</script>
+</body>
+</html>

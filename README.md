@@ -2,6 +2,9 @@
 
 Google OAuth 2.0으로 로그인한 사용자를 MySQL에 저장하고, 서비스 전용 JWT를 발급하는 Express 서버입니다.
 
+> **[OAuth 2.0 인가 코드 흐름 인터랙티브 설명 →](https://gyoeun666.github.io/OAuth-2.0/)**
+> 기본 방식, PKCE, 코드 탈취 시나리오를 요청 단위로 눌러 보며 비교합니다. 실제 HTTP 요청 예시와 브라우저에서 직접 계산하는 PKCE 값을 함께 보여줍니다. (소스: [`docs/index.html`](docs/index.html))
+
 ## 로그인 흐름
 
 ```
