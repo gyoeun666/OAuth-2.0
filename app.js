@@ -1,33 +1,22 @@
-require("dotenv").config();
 const express = require("express");
-require("express-async-errors");
-const router = require("./routes");
-const morgan = require("morgan");
 const cors = require("cors");
-const errorHandler = require("./middlewares/errorHandler");
-const myDataSource = require("./models/db.config");
+const morgan = require("morgan");
 const passport = require("passport");
-
-// DB 연결
-myDataSource
-  .initialize()
-  .then(() => {
-    console.log("데이터베이스 연결 성공");
-  })
-  .catch((err) => {
-    console.log(err);
-  });
+const { configurePassport } = require("./config/passport");
+const router = require("./routes");
+const { errorHandler, notFound } = require("./middlewares/errorHandler");
 
 const createApp = () => {
+  configurePassport();
+
   const app = express();
   app.use(cors());
   app.use(express.json());
-  app.use(morgan("dev"));
-  app.use(router);
-  app.use(errorHandler);
-  app.use(express.static("public"));
+  if (process.env.NODE_ENV !== "test") app.use(morgan("dev"));
   app.use(passport.initialize());
-  app.use(passport.session());
+  app.use(router);
+  app.use(notFound);
+  app.use(errorHandler);
 
   return app;
 };

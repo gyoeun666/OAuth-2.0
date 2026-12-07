@@ -1,23 +1,29 @@
-const myDataSource = require("./db.config");
+const db = require("./db");
 
-const createUser = async (email, nick, snsId) => {
-  const user = await myDataSource.query(
-    `INSERT INTO users(email, password, name, sns_id)
-      VALUES (?, ?, ?, ?)
-      `,
-    [email, "0000", nick, snsId],
+const COLUMNS =
+  "id, email, name, provider, sns_id AS snsId, created_at AS createdAt";
+
+const findById = async (id) => {
+  const [user] = await db.query(`SELECT ${COLUMNS} FROM users WHERE id = ?`, [
+    id,
+  ]);
+  return user;
+};
+
+const findBySnsId = async (provider, snsId) => {
+  const [user] = await db.query(
+    `SELECT ${COLUMNS} FROM users WHERE provider = ? AND sns_id = ?`,
+    [provider, snsId],
   );
   return user;
 };
 
-const findOne = async (snsId) => {
-  const [user] = await myDataSource.query(
-    `SELECT *
-      FROM users
-      WHERE snsId = ?`,
-    [snsId],
+const createUser = async ({ email, name, provider, snsId }) => {
+  const result = await db.query(
+    "INSERT INTO users (email, name, provider, sns_id) VALUES (?, ?, ?, ?)",
+    [email, name, provider, snsId],
   );
-  return user;
+  return findById(result.insertId);
 };
 
-module.exports = { createUser, findOne };
+module.exports = { findById, findBySnsId, createUser };
