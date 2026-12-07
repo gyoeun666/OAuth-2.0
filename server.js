@@ -1,10 +1,14 @@
-const http = require("http");
+const config = require("./config");
 const { createApp } = require("./app");
 
-const app = createApp();
+if (!config.jwt.secret) {
+  console.error(
+    "JWT_SECRET 환경 변수가 필요합니다. .env.example을 참고하세요.",
+  );
+  process.exit(1);
+}
 
-const server = http.createServer(app);
-const PORT = process.env.PORT || 8000;
-server.listen(PORT, () => {
-  console.log(`server start : http://localhost:${PORT}/`);
+const app = createApp();
+app.listen(config.port, () => {
+  console.log(`server start : http://localhost:${config.port}/`);
 });
